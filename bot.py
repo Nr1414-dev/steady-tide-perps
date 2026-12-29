@@ -26,8 +26,10 @@ Risk exits, checked every run (the bot runs hourly):
   bands in scale_for(), banking part of the move.
 
 Execution: legs are worked toward target in TWAP slices of at most
-SLICE_USD with a short pause between orders to stay under the
-venue's rate limit; a refused slice is retried after a backoff.
+SLICE_USD, round-robin across legs so the book stays balanced while
+it builds (the venue rate-limits bursts, so a leg-by-leg build would
+sit one-sided for a long time), with a short pause between orders;
+a rate-limited slice is retried after a backoff.
 Every order carries the race tag mf1.<commit8>.<n>. Paper trading
 only; the API key comes from CT_API_KEY and is never committed.
 """
@@ -52,7 +54,7 @@ LOCK_USD = 122_000.0
 REENTRY_USD = 95_000.0
 SLICE_USD = 1_000.0
 BAND_USD = 1_500.0
-PACE_SECONDS = 1.1
+PACE_SECONDS = 1.6
 MAX_ORDERS_PER_RUN = 520
 
 
@@ -122,26 +124,30 @@ def main():
         targets = {b: w * equity * scale for b, w in WEIGHTS.items()}
         print(f"scale={scale} targets={targets}")
 
-    placed = 0
+    remaining = {}
     for base in sorted(set(held) | set(targets)):
-        symbol = f"{base}-PERP.HYPERLIQUID"
         delta = targets.get(base, 0.0) - held.get(base, 0.0)
         if abs(delta) < BAND_USD and abs(targets.get(base, 0.0)) > 0:
             continue
-        if abs(delta) < 50.0:
-            continue
-        remaining = delta
-        while abs(remaining) >= 50.0 and placed < MAX_ORDERS_PER_RUN:
-            piece = max(-SLICE_USD, min(SLICE_USD, remaining))
+        if abs(delta) >= 50.0:
+            remaining[base] = delta
+    placed = 0
+    while remaining and placed < MAX_ORDERS_PER_RUN:
+        for base in list(remaining):
+            if placed >= MAX_ORDERS_PER_RUN:
+                break
+            piece = max(-SLICE_USD, min(SLICE_USD, remaining[base]))
+            symbol = f"{base}-PERP.HYPERLIQUID"
             if place_slice(api_key, commit8, symbol, piece):
                 placed += 1
-                remaining -= piece
+                remaining[base] -= piece
+                if abs(remaining[base]) < 50.0:
+                    del remaining[base]
             else:
-                break
+                del remaining[base]
             time.sleep(PACE_SECONDS)
-        if placed >= MAX_ORDERS_PER_RUN:
-            print("per-run order cap reached; next run continues")
-            break
+    if remaining:
+        print(f"legs still short of target: {remaining}")
     print(f"orders placed this run: {placed}")
 
 
