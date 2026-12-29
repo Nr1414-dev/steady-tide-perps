@@ -1,29 +1,30 @@
-# Steady Tide Perps — Funding Harvest at 20% Gross, Delta Near Zero
+# Steady Tide Perps — Momentum Spread at 4x Gross, Hard Floor and Lock
 
 [![make.fun](https://make.fun/badge/predicted-perps-week-01.svg)](https://make.fun/bounty/predicted-perps-week-01)
 [![rank](https://make.fun/badge/predicted-perps-week-01/Nr1414-dev/steady-tide-perps/rank.svg)](https://make.fun/bounty/predicted-perps-week-01)
 [![reward](https://make.fun/badge/predicted-perps-week-01/Nr1414-dev/steady-tide-perps/reward.svg)](https://make.fun/bounty/predicted-perps-week-01)
 
-A market-neutral carry book on Hyperliquid perpetuals, traded live on
+A momentum-spread book on Hyperliquid perpetuals, traded live on
 predicted.gg paper markets for the make.fun bounty
 `predicted-perps-week-01`.
 
 ## Strategy
 
-Perpetual funding pays the uncrowded side every hour. The bot reads
-funding signs from OKX's public API and mark prices from Kraken Futures,
-then:
+Phase one ran a market-neutral funding harvest at 20% gross and held
+equity near par while the race's paid cutoff climbed past +15%. Phase
+two therefore trades a directional momentum spread sized to reach the
+cutoff: long the 24h leaders (ZEC, NEAR, SOL, ETH), short the laggards
+still making new lows in the 72h downtrend (XRP, DOGE), at 4.0x gross
+and +2.0x net delta. Legs are worked toward target in TWAP slices of
+at most $1,000, paced to stay under the venue rate limit, and the bot
+runs hourly so its exits are checked often:
 
-- longs the perps with negative funding (longs receive funding),
-- shorts the perps with positive funding (shorts receive funding),
-- caps total gross exposure at 20% of equity, split evenly across sides,
-- rebalances a leg only when it drifts more than 0.2% of equity from
-  target, working the adjustment in TWAP slices of at most $250.
-
-Net delta stays close to zero, so the book earns carry with very small
-daily equity variance. That profile is what the bounty scores: annualized
-MPPM at gamma=10 over the race window's UTC daily splits punishes swings
-far more than it rewards a lucky day.
+- equity at or below $91,000 flattens the book and stays flat
+  (about -9% from the switch, far above liquidation at 4x gross),
+- equity at or above $122,000 flattens and stays flat, locking a
+  reached cutoff,
+- gross scale steps down (1.0 / 0.85 / 0.65) as equity climbs through
+  $108,000 and $115,000, banking part of the move.
 
 ## Layout
 
@@ -37,7 +38,8 @@ The bot takes `CT_API_KEY` and `RACE_COMMIT8` from the environment (never
 committed) and tags every race order `mf1.<commit8>.<n>`. Paper trading
 only; no real money is involved at any point.
 
-Risk notes: funding can flip sign between runs, marks come from a
-different venue than the fills, and a leg whose funding sits near zero is
-left flat rather than traded for noise. The 20% gross cap keeps any
-single bad day small relative to the carry collected.
+Risk notes: this phase deliberately accepts large daily swings —
+MPPM at gamma=10 punishes them, but a par-level equity cannot reach
+the paid places at all, so the entrant chose variance with a hard
+floor over a certain miss. Funding on the long legs is a small
+hourly drag while the spread is on.
